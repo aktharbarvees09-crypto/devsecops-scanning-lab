@@ -27,7 +27,7 @@ jobs:
       - name: The real image works
         run: |
           docker run -d --name app -p 8000:8000 lab/app:real
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://localhost:8000/health
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://localhost:8000/health
           docker rm -f app
 
       - name: Trivy passes the real image
