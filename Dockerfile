@@ -5,7 +5,7 @@ ARG REQUIREMENTS=app/requirements.txt
 
 WORKDIR /app
 COPY ${REQUIREMENTS} requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt && pip uninstall -y pip
 COPY app/app.py .
 
 # Run as a normal user, not root
