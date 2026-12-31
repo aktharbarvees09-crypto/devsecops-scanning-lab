@@ -1,0 +1,3 @@
+# Planted on purpose: PyYAML 5.3.1 has a critical flaw (fixed in 5.4). CI proves Trivy fails this image.
+flask==3.1.3
+PyYAML==5.3.1

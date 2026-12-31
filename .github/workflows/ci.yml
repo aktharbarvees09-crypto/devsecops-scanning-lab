@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0
+
+jobs:
+  trivy:
+    name: Trivy (image scan fails on HIGH or CRITICAL)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the app image, and a planted copy with an old PyYAML
+        run: |
+          docker build -t lab/app:real .
+          docker build --build-arg REQUIREMENTS=planted/requirements.txt -t lab/app:planted .
+
+      - name: The real image works
+        run: |
+          docker run -d --name app -p 8000:8000 lab/app:real
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://localhost:8000/health
+          docker rm -f app
+
+      - name: Trivy passes the real image
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            "$TRIVY_IMAGE" image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 lab/app:real
+
+      - name: Trivy fails the planted image, because of PyYAML 5.3.1
+        run: |
+          set +e
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            -v "$PWD:/out" "$TRIVY_IMAGE" image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /out/planted.json lab/app:planted
+          code=$?
+          set -e
+          echo "Trivy exit code: $code"
+          [ "$code" -eq 1 ] || { echo "expected Trivy to fail the planted image"; exit 1; }
+          jq -r '.Results[]?.Vulnerabilities[]? | select(.PkgName | ascii_downcase == "pyyaml")
+            | "\(.VulnerabilityID) \(.Severity) \(.PkgName) \(.InstalledVersion), fixed in \(.FixedVersion)"' planted.json \
+            | sort -u | tee found.txt
+          [ -s found.txt ] || { echo "Trivy failed the image, but not because of PyYAML"; exit 1; }
